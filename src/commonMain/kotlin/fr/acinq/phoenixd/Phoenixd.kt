@@ -44,6 +44,7 @@ import fr.acinq.phoenixd.conf.ListValueSource
 import fr.acinq.phoenixd.conf.PhoenixSeed
 import fr.acinq.phoenixd.conf.getOrGenerateSeed
 import fr.acinq.phoenixd.conf.passwordFile
+import fr.acinq.phoenixd.conf.rejectEmptySecret
 import fr.acinq.phoenixd.conf.restrictFilePermissions
 import fr.acinq.phoenixd.db.SqliteChannelsDb
 import fr.acinq.phoenixd.db.SqlitePaymentsDb
@@ -136,7 +137,7 @@ class Phoenixd : CliktCommand() {
         private val httpPasswordFromFile by option("--http-password-file", help = "Read the password for the http api (full access) from a file, takes precedence over --http-password").passwordFile()
         val httpPassword by option("--http-password", help = "Password for the http api (full access)")
             .transformAll { values ->
-                httpPasswordFromFile ?: values.lastOrNull() ?: run {
+                httpPasswordFromFile ?: rejectEmptySecret(values.lastOrNull()) ?: run {
                     // if we are here then no value is defined in phoenix.conf
                     this@Phoenixd.terminal.print(yellow("Generating default api password..."))
                     val value = randomBytes32().toHex()
@@ -152,7 +153,7 @@ class Phoenixd : CliktCommand() {
             help = "Password for the http api (limited access)"
         )
             .transformAll { values ->
-                httpPasswordLimitedAccessFromFile ?: values.lastOrNull() ?: run {
+                httpPasswordLimitedAccessFromFile ?: rejectEmptySecret(values.lastOrNull()) ?: run {
                     // if we are here then no value is defined in phoenix.conf
                     this@Phoenixd.terminal.print(yellow("Generating limited access api password..."))
                     val value = randomBytes32().toHex()
@@ -171,7 +172,7 @@ class Phoenixd : CliktCommand() {
         private val webHookSecretFromFile by option("--webhook-secret-file", help = "Read the secret used to authenticate webhook calls from a file, takes precedence over --webhook-secret").passwordFile()
         val webHookSecret by option("--webhook-secret", help = "Secret used to authenticate webhook calls")
             .transformAll { values ->
-                webHookSecretFromFile ?: values.lastOrNull() ?: run {
+                webHookSecretFromFile ?: rejectEmptySecret(values.lastOrNull()) ?: run {
                     // if we are here then no value is defined in phoenix.conf
                     this@Phoenixd.terminal.print(yellow("Generating webhook secret..."))
                     val value = randomBytes32().toHex()

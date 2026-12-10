@@ -327,7 +327,7 @@ class Api(
                     post("payoffer") {
                         val formParameters = call.receiveParameters()
                         val overrideAmount = formParameters.getOptionalAmount()
-                        val offer = formParameters.getOffer("offer").requireChain()
+                        val offer = formParameters.getOffer("offer")
                         val amount = (overrideAmount ?: offer.amount) ?: missing("amountSat")
                         val note = formParameters["message"]
                         when (val event = peer.payOffer(amount, offer, payerKey = nodeParams.defaultOffer(peer.walletParams.trampolineNode.id).privateKey, payerNote = note, fetchInvoiceTimeout = 30.seconds)) {
@@ -354,7 +354,8 @@ class Api(
                                 }
                                 is Either.Right -> {
                                     // OFFER
-                                    val offer = either.value.requireChain()
+                                    // TODO: should be fixed in lightning-kmp, which expects offers to be valid on our chain
+                                    val offer = either.value.also { if (!it.chains.contains(nodeParams.chainHash)) badRequest("offer is not valid on ${nodeParams.chain.name.lowercase()}") }
                                     when (val event = peer.payOffer(amount, offer, payerKey = nodeParams.defaultOffer(peer.walletParams.trampolineNode.id).privateKey, payerNote = note, fetchInvoiceTimeout = 30.seconds)) {
                                         is fr.acinq.lightning.io.PaymentSent -> call.respond(PaymentSent(event))
                                         is fr.acinq.lightning.io.PaymentNotSent -> call.respond(PaymentFailed(event))
@@ -583,14 +584,9 @@ class Api(
 
     private fun Parameters.getInvoice(argName: String): Bolt11Invoice = getString(argName).let { invoice -> Bolt11Invoice.read(invoice).getOrElse { invalidType(argName, "bolt11invoice") } }
 
-    /**
-     * lightning-kmp throws when asked to pay an offer for another chain, which kills the peer's event loop:
-     * offers must be checked before being paid.
-     */
-    private fun OfferTypes.Offer.requireChain(): OfferTypes.Offer =
-        also { if (!chains.contains(nodeParams.chainHash)) badRequest("offer is not valid on ${nodeParams.chain.name.lowercase()}") }
-
+    // TODO: should be fixed in lightning-kmp, which expects offers to be valid on our chain
     private fun Parameters.getOffer(argName: String): OfferTypes.Offer = getString(argName).let { invoice -> OfferTypes.Offer.decode(invoice).getOrElse { invalidType(argName, "offer") } }
+        .also { if (!it.chains.contains(nodeParams.chainHash)) badRequest("offer is not valid on ${nodeParams.chain.name.lowercase()}") }
 
     private fun Parameters.getLong(argName: String): Long = ((this[argName] ?: missing(argName)).toLongOrNull()) ?: invalidType(argName, "integer")
 

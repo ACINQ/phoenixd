@@ -165,6 +165,7 @@ kotlin {
         commonTest {
             dependencies {
                 implementation(kotlin("test"))
+                implementation("io.ktor:ktor-server-test-host:${libs.versions.ktor.get()}")
             }
         }
         jvmMain {

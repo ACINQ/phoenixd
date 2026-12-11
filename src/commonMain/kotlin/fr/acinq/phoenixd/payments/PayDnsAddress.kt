@@ -2,6 +2,7 @@ package fr.acinq.phoenixd.payments
 
 import fr.acinq.lightning.wire.OfferTypes
 import io.ktor.client.*
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
@@ -14,6 +15,11 @@ class PayDnsAddress {
 
     private val httpClient: HttpClient by lazy {
         HttpClient {
+            install(HttpTimeout) {
+                connectTimeoutMillis = 10_000
+                socketTimeoutMillis = 10_000
+                requestTimeoutMillis = 30_000
+            }
             install(ContentNegotiation) {
                 json(json = Json { ignoreUnknownKeys = true })
             }

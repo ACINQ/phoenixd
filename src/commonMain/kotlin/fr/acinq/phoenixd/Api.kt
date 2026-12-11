@@ -493,18 +493,21 @@ class Api(
                         }
                     }
                 }
-                post("export") {
-                    val from = call.parameters.getOptionalLong("from") ?: 0L
-                    val to = call.parameters.getOptionalLong("to") ?: currentTimestampMillis()
-                    val csvPath = Path(datadir, "exports", "export-${currentTimestampSeconds()}.csv")
-                    log.info { "exporting payments to $csvPath..." }
-                    val csvWriter = WalletPaymentCsvWriter(csvPath)
-                    paymentDb.processSuccessfulPayments(from, to) { payment ->
-                        csvWriter.add(payment)
+                // export writes a new file in the datadir on each call: it must not be available to less trusted clients
+                authenticate("full-access", strategy = AuthenticationStrategy.Required) {
+                    post("export") {
+                        val from = call.parameters.getOptionalLong("from") ?: 0L
+                        val to = call.parameters.getOptionalLong("to") ?: currentTimestampMillis()
+                        val csvPath = Path(datadir, "exports", "export-${currentTimestampSeconds()}.csv")
+                        log.info { "exporting payments to $csvPath..." }
+                        val csvWriter = WalletPaymentCsvWriter(csvPath)
+                        paymentDb.processSuccessfulPayments(from, to) { payment ->
+                            csvWriter.add(payment)
+                        }
+                        csvWriter.close()
+                        log.info { "csv export completed" }
+                        call.respond("payment history has been exported to $csvPath")
                     }
-                    csvWriter.close()
-                    log.info { "csv export completed" }
-                    call.respond("payment history has been exported to $csvPath")
                 }
             }
             route("/websocket") {

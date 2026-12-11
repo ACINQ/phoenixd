@@ -117,6 +117,23 @@ class Api(
                 call.respondText(text = "Not found", status = HttpStatusCode.NotFound)
             }
         }
+        // Reject requests made by browsers: they attach credentials cached for the api to requests made by any web page (CSRF).
+        // Browsers always set the Origin header on those requests, while other clients (curl, phoenix-cli, back-ends) never do.
+        intercept(ApplicationCallPipeline.Plugins) {
+            val origin = call.request.headers[HttpHeaders.Origin]
+            val accept = when {
+                origin == null -> true
+                // special case: a web page may connect to the websocket if it provides the password itself (with the
+                // Sec-WebSocket-Protocol header), but not with credentials cached by the browser (Authorization header)
+                call.request.path() == "/websocket" -> call.request.headers[HttpHeaders.Authorization] == null
+                else -> false
+            }
+            if (!accept) {
+                log.warning { "rejecting api request from origin=$origin: the api cannot be used from a web browser" }
+                call.respondText("the api cannot be used from a web browser", status = HttpStatusCode.Forbidden)
+                finish()
+            }
+        }
         install(Authentication) {
             basic {
                 validate { credentials ->

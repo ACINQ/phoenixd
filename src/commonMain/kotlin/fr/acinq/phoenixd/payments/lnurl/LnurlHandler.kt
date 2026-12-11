@@ -13,12 +13,14 @@ import fr.acinq.phoenixd.payments.lnurl.helpers.LnurlPayParser
 import fr.acinq.phoenixd.payments.lnurl.models.*
 import fr.acinq.phoenixd.payments.lnurl.models.Lnurl.Tag
 import io.ktor.client.*
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
-import io.ktor.utils.io.charsets.*
+import io.ktor.utils.io.readRemaining
+import kotlinx.io.readByteArray
 import kotlinx.serialization.json.*
 
 /**
@@ -40,6 +42,11 @@ class LnurlHandler(
     // We don't want ktor to break when receiving non-2xx response
     private val httpClient: HttpClient by lazy {
         HttpClient {
+            install(HttpTimeout) {
+                connectTimeoutMillis = 10_000
+                socketTimeoutMillis = 10_000
+                requestTimeoutMillis = 30_000
+            }
             install(ContentNegotiation) {
                 json(json = Json { ignoreUnknownKeys = true })
             }
@@ -47,13 +54,32 @@ class LnurlHandler(
         }
     }
 
-    /** Executes an HTTP GET request on the provided url and parses the JSON response into an [Lnurl.Qualified] object. */
-    suspend fun executeLnurl(url: Url): Lnurl.Qualified {
-        val response: HttpResponse = try {
-            httpClient.get(url)
+    /** Response of an lnurl service, whose body has been read. */
+    private data class LnurlResponse(val url: Url, val status: HttpStatusCode, val body: String)
+
+    /**
+     * Executes an HTTP GET request on an lnurl service, which is not trusted: the response body is streamed and must be
+     * smaller than [maxResponseSize], instead of being fully loaded in memory whatever its size.
+     *
+     * Throws [LnurlError.RemoteFailure.CouldNotConnect] or [LnurlError.RemoteFailure.TooLarge].
+     */
+    private suspend fun get(url: Url): LnurlResponse {
+        val response = try {
+            httpClient.prepareGet(url).execute { response ->
+                response.contentLength()?.let { if (it > maxResponseSize) return@execute null }
+                val body = response.bodyAsChannel().readRemaining(maxResponseSize + 1).readByteArray()
+                if (body.size > maxResponseSize) return@execute null
+                LnurlResponse(response.request.url, response.status, body.decodeToString())
+            }
         } catch (err: Throwable) {
             throw LnurlError.RemoteFailure.CouldNotConnect(origin = url.host)
         }
+        return response ?: throw LnurlError.RemoteFailure.TooLarge(origin = url.host)
+    }
+
+    /** Executes an HTTP GET request on the provided url and parses the JSON response into an [Lnurl.Qualified] object. */
+    suspend fun executeLnurl(url: Url): Lnurl.Qualified {
+        val response = get(url)
         try {
             val json = processHttpResponse(response, log)
             return parseLnurlJson(url, json)
@@ -87,12 +113,7 @@ class LnurlHandler(
         val callback = builder.build()
         val origin = callback.host
 
-        val response: HttpResponse = try {
-            httpClient.get(callback)
-        } catch (err: Throwable) {
-            throw LnurlError.RemoteFailure.CouldNotConnect(origin)
-        }
-
+        val response = get(callback)
         val json = processHttpResponse(response, log)
         val invoice = LnurlPayParser.parseInvoiceToPay(payParameters, origin, json)
 
@@ -118,13 +139,7 @@ class LnurlHandler(
         builder.parameters.append(name = "k1", value = lnurlWithdraw.k1)
         builder.parameters.append(name = "pr", value = paymentRequest.write())
         val callback = builder.build()
-        val origin = callback.host
-
-        val response: HttpResponse = try {
-            httpClient.get(callback)
-        } catch (err: Throwable) {
-            throw LnurlError.RemoteFailure.CouldNotConnect(origin)
-        }
+        val response = get(callback)
 
         // SPECS: even if the response is an error, the invoice may still be paid by the service
         // we still parse the response to see what's up.
@@ -145,12 +160,7 @@ class LnurlHandler(
         builder.parameters.append(name = "key", value = pubkey.toString())
         val url = builder.build()
 
-        val response: HttpResponse = try {
-            httpClient.get(url)
-        } catch (t: Throwable) {
-            throw LnurlError.RemoteFailure.CouldNotConnect(origin = url.host)
-        }
-
+        val response = get(url)
         processHttpResponse(response, log) // throws on any/all non-success
     }
 
@@ -162,15 +172,15 @@ class LnurlHandler(
      * - [LnurlError.RemoteFailure.Unreadable] if response is not valid JSON
      * - [LnurlError.RemoteFailure.Detailed] if service reports an internal error message (`{ status: "error", reason: "..." }`)
      */
-    suspend fun processHttpResponse(response: HttpResponse, logger: Logger): JsonObject {
-        val url = response.request.url
+    private fun processHttpResponse(response: LnurlResponse, logger: Logger): JsonObject {
+        val url = response.url
         val json: JsonObject = try {
             // From the LUD-01 specs:
             // > HTTP Status Codes and Content-Type:
             // > Neither status codes or any HTTP Header has any meaning. Servers may use
             // > whatever they want. Clients should ignore them [...] and just parse the
             // > response body as JSON, then interpret it accordingly.
-            Json.decodeFromString(response.bodyAsText(Charsets.UTF_8))
+            Json.decodeFromString(response.body)
         } catch (e: Exception) {
             logger.error(e) { "unhandled response from url=$url: " }
             throw LnurlError.RemoteFailure.Unreadable(url.host)
@@ -190,6 +200,11 @@ class LnurlHandler(
         } else {
             json
         }
+    }
+
+    companion object {
+        /** Lnurl responses are small json objects: 1 MB leaves plenty of room for metadata images. */
+        const val maxResponseSize = 1_000_000L
     }
 
     /** Converts a lnurl JSON response to a [Lnurl.Qualified] object. */

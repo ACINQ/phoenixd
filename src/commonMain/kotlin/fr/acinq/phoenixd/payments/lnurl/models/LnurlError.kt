@@ -18,6 +18,7 @@ sealed class LnurlError(override val message: String? = null) : RuntimeException
 
         data class CouldNotConnect(override val origin: String) : RemoteFailure("could not connect to $origin")
         data class Unreadable(override val origin: String) : RemoteFailure("unreadable response from $origin")
+        data class TooLarge(override val origin: String) : RemoteFailure("response from $origin is too large")
         data class Detailed(override val origin: String, val reason: String) : RemoteFailure("error=$reason from $origin")
         data class Code(override val origin: String, val code: HttpStatusCode) : RemoteFailure("error code=$code from $origin")
     }

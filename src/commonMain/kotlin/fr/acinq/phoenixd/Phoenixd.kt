@@ -191,7 +191,7 @@ class Phoenixd : CliktCommand() {
     }
 
     private val seedSpec by mutuallyExclusiveOptions(
-        option("--seed", help = "Explicitly provide a 12-words seed", hidden = false, envvar = PHOENIX_SEED)
+        option("--seed", help = "Explicitly provide a 12-words seed (visible to other local processes, prefer --seed-path)", hidden = false, envvar = PHOENIX_SEED)
             .convert { SeedSpec.Manual(MnemonicCode.toSeed(it, "").toByteVector()) },
         option("--seed-path", help = "Override the path to the seed file", hidden = false)
             .convert { SeedSpec.SeedPath(Path(it)) }
@@ -278,6 +278,10 @@ class Phoenixd : CliktCommand() {
                 terminal.readLineOrNull(true)
                 terminal.println()
             }
+        }
+        if (seedSpec is SeedSpec.Manual && verbosity != Verbosity.Silent) {
+            // command line arguments are readable by all local users, and environment variables leak in many places
+            terminal.println(yellow("Warning: the seed was provided with --seed or $PHOENIX_SEED, it may be visible to other processes: prefer --seed-path"), stderr = true)
         }
         consoleLog(cyan("datadir: $datadir"))
         consoleLog(cyan("chain: $chain"))

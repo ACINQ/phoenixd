@@ -23,7 +23,7 @@ import fr.acinq.lightning.logging.warning
 import fr.acinq.lightning.payment.Bolt11Invoice
 import fr.acinq.lightning.utils.*
 import fr.acinq.lightning.wire.OfferTypes
-import fr.acinq.phoenixd.api.WebsocketProtocolAuthenticationProvider
+import fr.acinq.phoenixd.api.*
 import fr.acinq.phoenixd.csv.WalletPaymentCsvWriter
 import fr.acinq.phoenixd.db.SqlitePaymentsDb
 import fr.acinq.phoenixd.json.ApiType
@@ -115,6 +115,21 @@ class Api(
                 // Will be returned when a payment lookup returns no result for a given id.
                 // We convert those to 404 for backward compatibility, and because it is more correct for a REST interface.
                 call.respondText(text = "Not found", status = HttpStatusCode.NotFound)
+            }
+        }
+        // Reject cross-site requests made by browsers, which may attach credentials cached in the browser (CSRF).
+        intercept(ApplicationCallPipeline.Plugins) {
+            val accept = when {
+                // only browsers send the headers that identify a cross-site request: other clients are always accepted
+                !call.isCrossSite() -> true
+                // special case: a web page may connect to the websocket if it provides the password itself (with the
+                // Sec-WebSocket-Protocol header), but not with credentials cached by the browser (Authorization header)
+                call.request.path() == "/websocket" -> call.request.headers[HttpHeaders.Authorization] == null
+                else -> false
+            }
+            if (!accept) {
+                call.respondText("cross-site requests are not allowed", status = HttpStatusCode.Forbidden)
+                finish()
             }
         }
         install(Authentication) {

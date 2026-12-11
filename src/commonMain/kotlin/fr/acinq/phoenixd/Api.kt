@@ -38,6 +38,7 @@ import fr.acinq.phoenixd.payments.lnurl.models.LnurlAuth
 import fr.acinq.phoenixd.payments.lnurl.models.LnurlPay
 import fr.acinq.phoenixd.payments.lnurl.models.LnurlWithdraw
 import io.ktor.client.*
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.*
 import io.ktor.http.*
 import io.ktor.http.content.*
@@ -521,6 +522,11 @@ class Api(
         }
 
         val client = HttpClient {
+            install(HttpTimeout) {
+                connectTimeoutMillis = 10_000
+                socketTimeoutMillis = 10_000
+                requestTimeoutMillis = 30_000
+            }
             install(io.ktor.client.plugins.contentnegotiation.ContentNegotiation) {
                 json(json = Json {
                     prettyPrint = true
@@ -548,18 +554,18 @@ class Api(
                 log.warning { "webhook failure: ${it.message}" }
             }
         }
-        // general webhook urls
+        // general webhook urls: one coroutine per url, which notifies events in order
         webhookUrls.forEach { url ->
             launch {
                 eventsFlow.collect { event -> notifyWebhook(url, event) }
             }
         }
-        // per-event webhook url
+        // per-event webhook urls: one coroutine per notification, so that a slow url doesn't delay the next notifications
         launch {
             eventsFlow
                 .filterIsInstance<PaymentReceived>()
                 .collect { event ->
-                    event.webhookUrl?.let { url -> notifyWebhook(url, event) }
+                    event.webhookUrl?.let { url -> launch { notifyWebhook(url, event) } }
                 }
         }
     }

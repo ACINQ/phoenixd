@@ -342,7 +342,8 @@ class Phoenixd : CliktCommand() {
             }, socketBuilder = TcpSocket.Builder(), scope
         )
 
-        val eventsFlow: SharedFlow<ApiType.ApiEvent> = MutableSharedFlow<ApiType.ApiEvent>().run {
+        // feeding eventsFlow must never block the peer's event loop, whatever its subscribers do
+        val eventsFlow: SharedFlow<ApiType.ApiEvent> = nonSuspendingSharedFlow<ApiType.ApiEvent>().run {
             scope.launch {
                 launch {
                     nodeParams.nodeEvents

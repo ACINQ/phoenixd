@@ -20,6 +20,7 @@ import fr.acinq.phoenixd.BuildVersions
 import fr.acinq.phoenixd.conf.ListValueSource
 import fr.acinq.phoenixd.conf.passwordFile
 import fr.acinq.phoenixd.conf.readConfFile
+import fr.acinq.phoenixd.conf.rejectEmptySecret
 import fr.acinq.phoenixd.datadir
 import fr.acinq.phoenixd.payments.Parser
 import fr.acinq.phoenixd.payments.lnurl.helpers.LnurlParser
@@ -80,7 +81,7 @@ class PhoenixCli : CliktCommand() {
     private val httpBindPort by option("--http-bind-port", help = "Bind port for the http api").int().default(9740)
     private val httpPasswordFromFile by option("--http-password-file", help = "Read the password for the http api from a file, takes precedence over --http-password").passwordFile()
     private val httpPassword by option("--http-password", help = "Password for the http api (default: reads from $confFile)")
-        .transformAll { values -> httpPasswordFromFile ?: values.lastOrNull() ?: throw MissingOption(option) }
+        .transformAll { values -> httpPasswordFromFile ?: rejectEmptySecret(values.lastOrNull()) ?: throw MissingOption(option) }
 
     init {
         context {

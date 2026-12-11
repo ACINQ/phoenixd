@@ -6,6 +6,7 @@ import fr.acinq.bitcoin.MnemonicCode
 import fr.acinq.lightning.Lightning.randomBytes
 import fr.acinq.lightning.utils.toByteVector
 import fr.acinq.phoenixd.Phoenixd
+import fr.acinq.phoenixd.setPermissions
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -26,6 +27,9 @@ fun Phoenixd.SeedSpec.SeedPath.getOrGenerateSeed(): PhoenixSeed {
         } else {
             val entropy = randomBytes(16)
             val mnemonics = MnemonicCode.toMnemonics(entropy)
+            // the seed may be outside the datadir (--seed-path): we restrict its permissions before writing it, whatever the umask
+            SystemFileSystem.sink(path).close()
+            setPermissions(path, "600".toInt(8))
             SystemFileSystem.sink(path).buffered().use { it.writeString(mnemonics.joinToString(" ")) }
             mnemonics to true
         }

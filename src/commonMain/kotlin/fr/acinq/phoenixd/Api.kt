@@ -380,7 +380,8 @@ class Api(
                 authenticate("full-access", strategy = AuthenticationStrategy.Required) {
                     post("lnurlpay") {
                         val formParameters = call.receiveParameters()
-                        val overrideAmount = formParameters.getOptionalAmount()
+                        // the amount is never taken from the service: the user can't check it before paying
+                        val requestedAmount = formParameters.getOptionalAmount() ?: missing("amountSat")
                         val comment = formParameters["message"]
                         val request = formParameters.getLnurl("lnurl")
                         // early abort to avoid executing an invalid url
@@ -394,7 +395,7 @@ class Api(
                             when (lnurl) {
                                 is LnurlWithdraw -> badRequest("this is a withdraw lnurl")
                                 is LnurlPay.PaymentParameters -> {
-                                    val amount = (overrideAmount ?: lnurl.minSendable)
+                                    val amount = lnurl.validateAmount(requestedAmount)
                                     val invoice = lnurlHandler.getLnurlPayInvoice(lnurl, amount, comment)
                                     when (val event = peer.payInvoice(amount, invoice.invoice)) {
                                         is fr.acinq.lightning.io.PaymentSent -> call.respond(PaymentSent(event))

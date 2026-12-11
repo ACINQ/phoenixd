@@ -37,6 +37,13 @@ sealed class LnurlPay : Lnurl.Qualified {
             }
         }
 
+        /** Checks that [amount] is within [minSendable] and [maxSendable], and returns it. */
+        fun validateAmount(amount: MilliSatoshi): MilliSatoshi {
+            if (amount < minSendable) throw IllegalArgumentException("amount too small (min=$minSendable)")
+            if (amount > maxSendable) throw IllegalArgumentException("amount too big (max=$maxSendable)")
+            return amount
+        }
+
         override fun toString(): String {
             return "PaymentParameters(minSendable=$minSendable, maxSendable=$maxSendable, metadata=$metadata, maxCommentLength=$maxCommentLength, initialUrl=$initialUrl, callback=$callback)".take(100)
         }

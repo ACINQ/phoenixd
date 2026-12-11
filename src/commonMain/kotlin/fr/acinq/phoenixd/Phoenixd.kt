@@ -169,6 +169,10 @@ class Phoenixd : CliktCommand() {
         )
             .convert { Url(it) }
             .multiple()
+        val webHookAllowedHosts by option(
+            "--webhook-allowed-host",
+            help = "Host allowed for the webhookUrl of invoices created with the limited-access password (can be repeated)"
+        ).multiple()
         private val webHookSecretFromFile by option("--webhook-secret-file", help = "Read the secret used to authenticate webhook calls from a file, takes precedence over --webhook-secret").passwordFile()
         val webHookSecret by option("--webhook-secret", help = "Secret used to authenticate webhook calls")
             .transformAll { values ->
@@ -516,7 +520,7 @@ class Phoenixd : CliktCommand() {
                 reuseAddress = true
             },
             module = {
-                Api(nodeParams, peer, eventsFlow, httpOptions.httpPassword, httpOptions.httpPasswordLimitedAccess, httpOptions.webHookUrls, httpOptions.webHookSecret, loggerFactory).run { module() }
+                Api(nodeParams, peer, eventsFlow, httpOptions.httpPassword, httpOptions.httpPasswordLimitedAccess, httpOptions.webHookUrls, httpOptions.webHookSecret, loggerFactory, httpOptions.webHookAllowedHosts).run { module() }
             }
         )
 

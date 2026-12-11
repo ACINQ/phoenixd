@@ -69,6 +69,7 @@ class Api(
     private val webhookUrls: List<Url>,
     private val webhookSecret: String,
     private val loggerFactory: LoggerFactory,
+    private val webhookAllowedHosts: List<String> = emptyList(),
 ) {
 
     @OptIn(ExperimentalStdlibApi::class)
@@ -207,9 +208,14 @@ class Api(
                         else -> badRequest("Must provide either a description or descriptionHash")
                     }
                     val expiry = formParameters.getOptionalLong("expirySeconds")?.seconds
-                    val invoice = peer.createInvoice(randomBytes32(), amount?.toMilliSatoshi(), eitherDesc, expiry)
                     val externalId = formParameters["externalId"]
                     val webhookUrl = formParameters.getOptionalUrl("webhookUrl")
+                    // The limited-access password may be given to less trusted clients: they can only send webhooks to
+                    // hosts allowed by the operator, so that phoenixd cannot be used to reach internal services.
+                    if (webhookUrl != null && call.principal<UserIdPrincipal>() != fullAccessUser && webhookUrl.host.lowercase() !in webhookAllowedHosts.map { it.lowercase() }) {
+                        badRequest("webhookUrl host ${webhookUrl.host} is not allowed with the limited-access password (see --webhook-allowed-host)")
+                    }
+                    val invoice = peer.createInvoice(randomBytes32(), amount?.toMilliSatoshi(), eitherDesc, expiry)
                     if (externalId != null || webhookUrl != null) {
                         paymentDb.metadataQueries.insert(paymentHash = invoice.paymentHash, externalId = externalId, webhookUrl = webhookUrl)
                     }

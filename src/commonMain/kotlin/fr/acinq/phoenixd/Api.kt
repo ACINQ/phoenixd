@@ -600,11 +600,16 @@ class Api(
 
     private fun Parameters.getOptionalUrl(argName: String): Url? = this[argName]?.let { runCatching { Url(it) }.getOrNull() ?: invalidType(argName, "url") }
 
-    private fun Parameters.getOptionalAmount(): MilliSatoshi? =
-        when {
-            this.contains("sendAll") && this.contains("amountSat") -> badRequest("Cannot use both amountSat and sendAll request parameters")
-            this.contains("sendAll") -> peer.maxSendableOverLightning()
+    private fun Parameters.getOptionalBoolean(argName: String): Boolean? = this[argName]?.let { it.lowercase().toBooleanStrictOrNull() ?: invalidType(argName, "boolean") }
+
+    private fun Parameters.getOptionalAmount(): MilliSatoshi? {
+        // sendAll must be explicitly set to true: sendAll=false must not send everything
+        val sendAll = getOptionalBoolean("sendAll") ?: false
+        return when {
+            sendAll && this.contains("amountSat") -> badRequest("Cannot use both amountSat and sendAll request parameters")
+            sendAll -> peer.maxSendableOverLightning()
             else -> getOptionalLong("amountSat")?.sat?.toMilliSatoshi()
         }
+    }
 
 }

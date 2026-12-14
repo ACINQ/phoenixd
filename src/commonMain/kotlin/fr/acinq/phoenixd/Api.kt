@@ -23,7 +23,7 @@ import fr.acinq.lightning.logging.warning
 import fr.acinq.lightning.payment.Bolt11Invoice
 import fr.acinq.lightning.utils.*
 import fr.acinq.lightning.wire.OfferTypes
-import fr.acinq.phoenixd.api.WebsocketProtocolAuthenticationProvider
+import fr.acinq.phoenixd.api.*
 import fr.acinq.phoenixd.csv.WalletPaymentCsvWriter
 import fr.acinq.phoenixd.db.SqlitePaymentsDb
 import fr.acinq.phoenixd.json.ApiType
@@ -120,25 +120,25 @@ class Api(
         install(Authentication) {
             basic {
                 validate { credentials ->
-                    when (credentials.password) {
-                        fullAccessPassword -> fullAccessUser
-                        limitedAccessPassword -> limitedAccessUser
+                    when {
+                        secretEquals(credentials.password, fullAccessPassword) -> fullAccessUser
+                        secretEquals(credentials.password, limitedAccessPassword) -> limitedAccessUser
                         else -> null
                     }
                 }
             }
             basic("full-access") {
                 validate { credentials ->
-                    when (credentials.password) {
-                        fullAccessPassword -> fullAccessUser
+                    when {
+                        secretEquals(credentials.password, fullAccessPassword) -> fullAccessUser
                         else -> null
                     }
                 }
             }
             register(WebsocketProtocolAuthenticationProvider("websocket-protocol") { protocols ->
                 when {
-                    protocols.any { it.value == fullAccessPassword } -> fullAccessUser
-                    protocols.any { it.value == limitedAccessPassword } -> limitedAccessUser
+                    protocols.any { secretEquals(it.value, fullAccessPassword) } -> fullAccessUser
+                    protocols.any { secretEquals(it.value, limitedAccessPassword) } -> limitedAccessUser
                     else -> null
                 }
             })

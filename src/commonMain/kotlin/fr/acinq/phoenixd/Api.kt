@@ -80,6 +80,9 @@ class Api(
         val lnurlHandler = LnurlHandler(loggerFactory, nodeParams.keyManager as LocalKeyManager)
         val addressResolver = AddressResolver(payDnsAddress, lnurlHandler)
 
+        // The full-access credential has access to all API endpoints.
+        // The limited-access credential does not have access to endpoints that allow spending, to protect users from footgun.
+        // It's still a sensitive credential that should not be construed as a secret that can be shared.
         val fullAccessUser = UserIdPrincipal("full-access")
         val limitedAccessUser = UserIdPrincipal("limited-access")
 

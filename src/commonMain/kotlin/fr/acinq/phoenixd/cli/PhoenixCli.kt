@@ -311,9 +311,14 @@ class PayOffer : PhoenixCliCommand(name = "payoffer", help = "Pay a Lightning of
     }
 }
 
+/** The amount must be set explicitly when paying a service that may choose it (lnurl, lightning address). */
+private fun ParameterHolder.requiredAmountOption() = mutuallyExclusiveOptions(
+    option("--amountSat", help = "Amount to pay").long().convert { "amountSat" to it.toString() },
+    option(help = "Send all available balance").switch("--sendAll" to ("sendAll" to "true"))
+).single().required()
+
 class PayLnAddress : PhoenixCliCommand(name = "paylnaddress", help = "Pay a Lightning address (BIP353 or LNURL)", printHelpOnEmptyArgs = true) {
-    private val amountSat by option("--amountSat").long()
-    private val sendAll by option("--sendAll").nullableFlag().help("Send all available balance (incompatible with --amountSat)")
+    private val amount by requiredAmountOption()
     private val address by option("--address").required().check { Parser.parseEmailLikeAddress(it) != null }
     private val message by option("--message").help { "Optional payer note" }
 
@@ -321,8 +326,7 @@ class PayLnAddress : PhoenixCliCommand(name = "paylnaddress", help = "Pay a Ligh
         it.submitForm(
             url = (commonOptions.baseUrl / "paylnaddress").toString(),
             formParameters = parameters {
-                amountSat?.let { append("amountSat", amountSat.toString()) }
-                sendAll?.let { append("sendAll", "true") }
+                append(amount.first, amount.second)
                 append("address", address)
                 message?.let { append("message", message.toString()) }
             }
@@ -355,8 +359,7 @@ class DecodeOffer : PhoenixCliCommand(name = "decodeoffer", help = "Decode a Lig
 }
 
 class LnurlPay : PhoenixCliCommand(name = "lnurlpay", help = "Pay a LNURL", printHelpOnEmptyArgs = true) {
-    private val amountSat by option("--amountSat").long()
-    private val sendAll by option("--sendAll").nullableFlag().help("Send all available balance (incompatible with --amountSat)")
+    private val amount by requiredAmountOption()
     private val lnurl by option("--lnurl").required()
         .check("not a valid lnurl-pay link") {
             val url = kotlin.runCatching { LnurlParser.extractLnurl(it) }.getOrNull()
@@ -367,8 +370,7 @@ class LnurlPay : PhoenixCliCommand(name = "lnurlpay", help = "Pay a LNURL", prin
         it.submitForm(
             url = (commonOptions.baseUrl / "lnurlpay").toString(),
             formParameters = parameters {
-                amountSat?.let { append("amountSat", amountSat.toString()) }
-                sendAll?.let { append("sendAll", "true") }
+                append(amount.first, amount.second)
                 append("lnurl", lnurl)
                 message?.let { append("message", message.toString()) }
             }

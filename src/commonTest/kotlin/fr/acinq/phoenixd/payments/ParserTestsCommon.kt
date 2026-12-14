@@ -4,6 +4,7 @@ import fr.acinq.lightning.wire.OfferTypes
 import fr.acinq.phoenixd.payments.Parser
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class ParserTestsCommon {
 
@@ -18,6 +19,37 @@ class ParserTestsCommon {
         )
 
         testCases.forEach { testCase -> assertEquals(testCase.user to testCase.domain, Parser.parseEmailLikeAddress(testCase.address)) }
+    }
+
+    @Test
+    fun `address parsing normalizes case`() {
+        assertEquals("foo" to "bar.com", Parser.parseEmailLikeAddress("Foo@Bar.COM"))
+        assertEquals("foo-bar_baz.1+tag" to "sub.bar-baz.com", Parser.parseEmailLikeAddress("foo-bar_baz.1+tag@sub.bar-baz.com"))
+    }
+
+    @Test
+    fun `reject addresses that would point elsewhere`() {
+        val invalid = listOf(
+            // domain breaking out of the lnurl url
+            "foo@evil.com/path?",
+            "foo@evil.com#",
+            "foo@evil.com:8443",
+            "foo@evil.com?x=",
+            "foo@127.0.0.1:8080",
+            "foo@localhost",
+            "foo@-evil.com",
+            "foo@evil..com",
+            // username breaking out of the lnurl path or of the dns name
+            "../../admin@bar.com",
+            "foo/bar@bar.com",
+            "foo?x=1@bar.com",
+            "foo#@bar.com",
+            "foo%2f@bar.com",
+            "foo&type=A@bar.com",
+            "@bar.com",
+            "foo@",
+        )
+        invalid.forEach { assertNull(Parser.parseEmailLikeAddress(it), it) }
     }
 
     @Test

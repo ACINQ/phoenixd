@@ -35,15 +35,13 @@ class BrowserRequestsTestsCommon {
     }
 
     @Test
-    fun `websockets opened from a browser must provide the password explicitly`() = testApplication {
+    fun `reject websockets opened from a browser`() = testApplication {
         val node = ApiTestNode()
         installApi(node.api())
         val client = createClient { install(WebSockets) }
         suspend fun connects(block: HttpRequestBuilder.() -> Unit): Boolean = runCatching { client.webSocket("/websocket", request = block) {} }.isSuccess
         // with credentials cached by the browser
         assertFalse(connects { basicAuth("", FULL_ACCESS_PASSWORD); header(HttpHeaders.Origin, "https://evil.com") })
-        // with the password provided explicitly by the web page
-        assertTrue(connects { header(HttpHeaders.Origin, "https://evil.com"); header(HttpHeaders.SecWebSocketProtocol, FULL_ACCESS_PASSWORD) })
         // from other clients
         assertTrue(connects { basicAuth("", FULL_ACCESS_PASSWORD) })
         node.close()

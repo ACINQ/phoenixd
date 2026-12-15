@@ -38,7 +38,7 @@ class SendAllTestsCommon {
         assertEquals(HttpStatusCode.BadRequest, response.status)
         assertContains(response.bodyAsText(), "amountSat")
         // sendAll=false is compatible with an explicit amount: the request goes past amount parsing, and then fails
-        // because the offer is for another chain, which is checked before anything is paid
+        // because the offer is for another chain, which lightning-kmp checks before anything is paid
         val mainnetOffer = ApiTestNode.nodeParams(Chain.Mainnet).defaultOffer(LSP.from(Chain.Mainnet).walletParams.trampolineNode.id).offer
         val response2 = withTimeout(10.seconds) {
             client.submitForm(
@@ -50,8 +50,8 @@ class SendAllTestsCommon {
                 }
             ) { basicAuth("", FULL_ACCESS_PASSWORD) }
         }
-        assertEquals(HttpStatusCode.BadRequest, response2.status)
-        assertContains(response2.bodyAsText(), "offer is not valid on testnet")
+        assertEquals(HttpStatusCode.OK, response2.status)
+        assertContains(response2.bodyAsText(), "offer is not valid on our chain")
         node.close()
     }
 

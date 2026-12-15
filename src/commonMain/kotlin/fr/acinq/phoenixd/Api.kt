@@ -121,9 +121,13 @@ class Api(
             }
         }
         install(Authentication) {
+            // Browsers attach cached credentials to requests made by any web page (CSRF): they always set the Origin header
+            // on those requests, while other clients (curl, phoenix-cli, back-ends) never do.
+            fun ApplicationCall.fromBrowser() = request.headers.contains(HttpHeaders.Origin)
             basic {
                 validate { credentials ->
                     when {
+                        fromBrowser() -> null
                         secretEquals(credentials.password, fullAccessPassword) -> fullAccessUser
                         secretEquals(credentials.password, limitedAccessPassword) -> limitedAccessUser
                         else -> null
@@ -133,18 +137,12 @@ class Api(
             basic("full-access") {
                 validate { credentials ->
                     when {
+                        fromBrowser() -> null
                         secretEquals(credentials.password, fullAccessPassword) -> fullAccessUser
                         else -> null
                     }
                 }
             }
-            register(WebsocketProtocolAuthenticationProvider("websocket-protocol") { protocols ->
-                when {
-                    protocols.any { secretEquals(it.value, fullAccessPassword) } -> fullAccessUser
-                    protocols.any { secretEquals(it.value, limitedAccessPassword) } -> limitedAccessUser
-                    else -> null
-                }
-            })
         }
 
         routing {
@@ -515,7 +513,7 @@ class Api(
                 }
             }
             route("/websocket") {
-                authenticate(configurations = arrayOf(null, "websocket-protocol"), strategy = AuthenticationStrategy.FirstSuccessful) {
+                authenticate {
                     webSocket {
                         kotlin.runCatching {
                             eventsFlow.collect { sendSerialized(it) }

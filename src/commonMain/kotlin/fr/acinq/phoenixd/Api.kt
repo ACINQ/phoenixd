@@ -38,6 +38,7 @@ import fr.acinq.phoenixd.payments.lnurl.models.LnurlAuth
 import fr.acinq.phoenixd.payments.lnurl.models.LnurlPay
 import fr.acinq.phoenixd.payments.lnurl.models.LnurlWithdraw
 import io.ktor.client.*
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.*
 import io.ktor.http.*
 import io.ktor.http.content.*
@@ -53,6 +54,7 @@ import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.server.websocket.*
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.io.files.Path
@@ -525,6 +527,11 @@ class Api(
         }
 
         val client = HttpClient {
+            install(HttpTimeout) {
+                connectTimeoutMillis = 10_000
+                socketTimeoutMillis = 10_000
+                requestTimeoutMillis = 30_000
+            }
             install(io.ktor.client.plugins.contentnegotiation.ContentNegotiation) {
                 json(json = Json {
                     prettyPrint = true
@@ -552,16 +559,20 @@ class Api(
                 log.warning { "webhook failure: ${it.message}" }
             }
         }
-        // general webhook urls
+        // Webhooks are notified in order, from queues that are fed without suspending: a slow webhook must not slow down
+        // eventsFlow, which is fed from the peer's event loop. When a queue is full, its oldest events are dropped.
+        fun <T> Flow<T>.webhookQueue(): Flow<T> = buffer(capacity = 1_000, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+        // general webhook urls: one queue per url
         webhookUrls.forEach { url ->
             launch {
-                eventsFlow.collect { event -> notifyWebhook(url, event) }
+                eventsFlow.webhookQueue().collect { event -> notifyWebhook(url, event) }
             }
         }
-        // per-event webhook url
+        // per-event webhook urls: one shared queue
         launch {
             eventsFlow
                 .filterIsInstance<PaymentReceived>()
+                .webhookQueue()
                 .collect { event ->
                     event.webhookUrl?.let { url -> notifyWebhook(url, event) }
                 }

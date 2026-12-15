@@ -517,6 +517,8 @@ class Api(
                 authenticate(configurations = arrayOf(null, "websocket-protocol"), strategy = AuthenticationStrategy.FirstSuccessful) {
                     webSocket {
                         kotlin.runCatching {
+                            // no notificationQueue() needed here: ktor buffers outgoing websocket messages in memory, so a
+                            // client that doesn't read them doesn't slow down eventsFlow (the ping timeout should disconnect it)
                             eventsFlow.collect { sendSerialized(it) }
                         }.onFailure {
                             log.warning { "websocket failure: ${it.message}" }
@@ -559,20 +561,17 @@ class Api(
                 log.warning { "webhook failure: ${it.message}" }
             }
         }
-        // Webhooks are notified in order, from queues that are fed without suspending: a slow webhook must not slow down
-        // eventsFlow, which is fed from the peer's event loop. When a queue is full, its oldest events are dropped.
-        fun <T> Flow<T>.webhookQueue(): Flow<T> = buffer(capacity = 1_000, onBufferOverflow = BufferOverflow.DROP_OLDEST)
         // general webhook urls: one queue per url
         webhookUrls.forEach { url ->
             launch {
-                eventsFlow.webhookQueue().collect { event -> notifyWebhook(url, event) }
+                eventsFlow.notificationQueue().collect { event -> notifyWebhook(url, event) }
             }
         }
         // per-event webhook urls: one shared queue
         launch {
             eventsFlow
                 .filterIsInstance<PaymentReceived>()
-                .webhookQueue()
+                .notificationQueue()
                 .collect { event ->
                     event.webhookUrl?.let { url -> notifyWebhook(url, event) }
                 }
@@ -580,6 +579,12 @@ class Api(
     }
 
     private val paymentDb: SqlitePaymentsDb by lazy { peer.db.payments as SqlitePaymentsDb }
+
+    /**
+     * Webhooks are notified in order, from queues that are fed without suspending: a slow webhook must not slow down
+     * eventsFlow, which is fed from the peer's event loop. When a queue is full, its oldest events are dropped.
+     */
+    private fun <T> Flow<T>.notificationQueue(): Flow<T> = buffer(capacity = 1_000, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     private fun missing(argName: String): Nothing = throw MissingRequestParameterException(argName)
 

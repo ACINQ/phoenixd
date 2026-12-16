@@ -26,6 +26,7 @@ import fr.acinq.lightning.wire.OfferTypes
 import fr.acinq.phoenixd.api.*
 import fr.acinq.phoenixd.csv.WalletPaymentCsvWriter
 import fr.acinq.phoenixd.db.SqlitePaymentsDb
+import fr.acinq.phoenixd.json.ApiJson
 import fr.acinq.phoenixd.json.ApiType
 import fr.acinq.phoenixd.json.ApiType.*
 import fr.acinq.phoenixd.payments.AddressResolver
@@ -88,12 +89,7 @@ class Api(
         val fullAccessUser = UserIdPrincipal("full-access")
         val limitedAccessUser = UserIdPrincipal("limited-access")
 
-        val json = Json {
-            prettyPrint = true
-            isLenient = true
-            explicitNulls = false
-            serializersModule = fr.acinq.lightning.json.JsonSerializers.json.serializersModule
-        }
+        val json = ApiJson.json
 
         install(ContentNegotiation) {
             json(json)

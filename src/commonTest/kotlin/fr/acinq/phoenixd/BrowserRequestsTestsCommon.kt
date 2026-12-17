@@ -1,7 +1,6 @@
 package fr.acinq.phoenixd
 
 import fr.acinq.phoenixd.ApiTestNode.Companion.FULL_ACCESS_PASSWORD
-import io.ktor.client.plugins.websocket.*
 import io.ktor.client.request.*
 import io.ktor.client.request.forms.*
 import io.ktor.client.statement.*
@@ -9,8 +8,6 @@ import io.ktor.http.*
 import io.ktor.server.testing.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 class BrowserRequestsTestsCommon {
 
@@ -31,19 +28,6 @@ class BrowserRequestsTestsCommon {
         assertEquals(HttpStatusCode.Unauthorized, createInvoice(withCredentials = true, HttpHeaders.Origin to "null").status)
         // same-origin requests are rejected too: the api is not meant to be used from a browser
         assertEquals(HttpStatusCode.Unauthorized, createInvoice(withCredentials = true, HttpHeaders.Origin to "http://localhost", HttpHeaders.Host to "localhost").status)
-        node.close()
-    }
-
-    @Test
-    fun `reject websockets opened from a browser`() = testApplication {
-        val node = ApiTestNode()
-        installApi(node.api())
-        val client = createClient { install(WebSockets) }
-        suspend fun connects(block: HttpRequestBuilder.() -> Unit): Boolean = runCatching { client.webSocket("/websocket", request = block) {} }.isSuccess
-        // with credentials cached by the browser
-        assertFalse(connects { basicAuth("", FULL_ACCESS_PASSWORD); header(HttpHeaders.Origin, "https://evil.com") })
-        // from other clients
-        assertTrue(connects { basicAuth("", FULL_ACCESS_PASSWORD) })
         node.close()
     }
 

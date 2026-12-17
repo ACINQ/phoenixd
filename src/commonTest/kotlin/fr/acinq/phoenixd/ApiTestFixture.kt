@@ -26,7 +26,8 @@ import io.ktor.server.testing.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -63,8 +64,9 @@ class ApiTestNode(val chain: Chain = Chain.Testnet3) {
         webhookUrls: List<Url> = emptyList(),
     ): Api = Api(nodeParams, peer, eventsFlow, FULL_ACCESS_PASSWORD, LIMITED_ACCESS_PASSWORD, webhookUrls, "webhook-secret", loggerFactory)
 
-    fun close() {
-        scope.cancel()
+    /** The peer's coroutines must be stopped before the database is closed: they may still be using it. */
+    suspend fun close() {
+        scope.coroutineContext.job.cancelAndJoin()
         driver.close()
     }
 
